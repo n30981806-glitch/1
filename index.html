@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1018" id="themeColorMeta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="A股提醒" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>A股实时监控与涨跌提醒</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部导航栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">A股行情监控提醒</h1>
+          <p class="brand-sub">实时盯盘 · 涨跌阈值自动告警</p>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <span id="marketBadge" class="badge badge-muted">
+          <span class="dot"></span>
+          <span id="marketStatusText">检测中...</span>
+        </span>
+        <span id="sourceBadge" class="badge badge-outline" title="当前数据源">数据源: —</span>
+        <span id="lastUpdateText" class="meta-text">更新: —</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="demoToggleBtn" class="btn btn-secondary" type="button" title="在非交易时间或无网络时模拟行情波动以测试提醒">
+          <span id="demoBtnLabel">开启模拟演示</span>
+        </button>
+        <button id="mobileAccessBtn" class="btn btn-secondary" type="button" title="查看手机/平板访问地址与安装说明">
+          📱 手机打开
+        </button>
+        <button id="soundToggleBtn" class="btn btn-icon" type="button" title="声音提醒开关">
+          <span id="soundIcon">🔔</span>
+        </button>
+        <button id="notifyPermBtn" class="btn btn-secondary" type="button" title="启用浏览器桌面系统通知">
+          桌面通知
+        </button>
+        <button id="refreshNowBtn" class="btn btn-secondary" type="button" title="立即刷新行情">
+          立即刷新
+        </button>
+        <button id="themeToggleBtn" class="btn btn-icon" type="button" title="切换深浅色主题">
+          <span id="themeIcon">☀️</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 模拟/离线提示横幅 -->
+    <div id="statusBanner" class="status-banner hidden" role="status">
+      <span id="statusBannerText"></span>
+      <div class="status-banner-actions">
+        <button id="bannerDemoBtn" class="btn btn-xs btn-primary hidden" type="button">开启模拟演示</button>
+        <button id="bannerCloseBtn" class="btn btn-xs btn-ghost" type="button">知道了</button>
+      </div>
+    </div>
+
+    <!-- 大盘指数与概览条 -->
+    <section class="overview-grid" aria-label="大盘指数与监控统计">
+      <div class="index-cards" id="indexCards">
+        <!-- JS 动态渲染 上证/深证/创业板 -->
+      </div>
+      <div class="kpi-cards">
+        <div class="kpi-card">
+          <span class="kpi-label">监控股票</span>
+          <span class="kpi-value" id="kpiWatchCount">0</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">启用规则</span>
+          <span class="kpi-value" id="kpiRuleCount">0</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">今日触发</span>
+          <span class="kpi-value kpi-alert" id="kpiTriggeredCount">0</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">刷新频率</span>
+          <select id="intervalSelect" class="inline-select" aria-label="刷新频率">
+            <option value="3000">3 秒</option>
+            <option value="5000" selected>5 秒</option>
+            <option value="10000">10 秒</option>
+            <option value="30000">30 秒</option>
+            <option value="60000">60 秒</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主内容区 -->
+    <main class="main-grid">
+      <!-- 左侧：自选监控表 -->
+      <section class="panel watchlist-panel" data-mobile-section="watch">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>自选股实时监控</h2>
+            <span class="hint-text">红涨绿跌 · 点击股票可设置多条涨跌提醒</span>
+          </div>
+
+          <div class="add-stock-bar">
+            <div class="search-wrap">
+              <input
+                id="stockSearchInput"
+                type="text"
+                class="input"
+                placeholder="代码/名称，如 600519"
+                autocomplete="off"
+              />
+              <div id="searchDropdown" class="search-dropdown hidden"></div>
+            </div>
+            <button id="addStockBtn" class="btn btn-primary" type="button">+ 添加监控</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="quote-table">
+            <thead>
+              <tr>
+                <th>股票 / 代码</th>
+                <th class="num">最新价</th>
+                <th class="num">涨跌额</th>
+                <th class="num">涨跌幅</th>
+                <th class="num hide-sm">昨收 / 今开</th>
+                <th class="num hide-md">日内区间 (低 - 高)</th>
+                <th class="num hide-md">成交额</th>
+                <th class="center hide-sm">走势</th>
+                <th>提醒规则进度</th>
+                <th class="right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="watchlistBody">
+              <!-- JS 动态渲染 -->
+            </tbody>
+          </table>
+          <div id="emptyWatchlist" class="empty-state hidden">
+            暂无监控股票，请在上方输入 6 位 A 股代码或名称添加。
+          </div>
+        </div>
+      </section>
+
+      <!-- 右侧：提醒规则与触发日志 -->
+      <aside class="side-stack">
+        <!-- 活跃提醒规则 -->
+        <section class="panel" data-mobile-section="rules">
+          <div class="panel-header compact">
+            <h2>提醒规则</h2>
+            <div class="header-actions-sm">
+              <button id="newRuleGlobalBtn" class="btn btn-xs btn-primary" type="button">+ 新建规则</button>
+            </div>
+          </div>
+          <div id="rulesList" class="rules-list">
+            <!-- JS 动态渲染 -->
+          </div>
+          <div id="emptyRules" class="empty-state compact hidden">
+            尚未设置提醒规则。点击任意股票行的“设提醒”即可快速创建。
+          </div>
+        </section>
+
+        <!-- 提醒触发历史 -->
+        <section class="panel" data-mobile-section="logs">
+          <div class="panel-header compact">
+            <h2>触发记录</h2>
+            <div class="header-actions-sm">
+              <button id="testAlertBtn" class="btn btn-xs btn-secondary" type="button" title="试听提醒音并预览弹窗通知">测试提醒</button>
+              <button id="clearLogsBtn" class="btn btn-xs btn-ghost" type="button">清空</button>
+            </div>
+          </div>
+          <div id="alertLogs" class="logs-list">
+            <!-- JS 动态渲染 -->
+          </div>
+          <div id="emptyLogs" class="empty-state compact hidden">
+            暂无触发记录。当行情达到设定值时，会自动弹窗、发声并记录在这里。
+          </div>
+        </section>
+
+        <!-- 设置与备份 -->
+        <section class="panel settings-panel" data-mobile-section="settings">
+          <div class="panel-header compact">
+            <h2>提醒偏好</h2>
+          </div>
+          <div class="settings-list">
+            <label class="switch-row">
+              <span>启用提醒音效</span>
+              <input id="optSound" type="checkbox" checked />
+            </label>
+            <label class="switch-row">
+              <span>启用浏览器桌面通知</span>
+              <input id="optDesktopNotify" type="checkbox" />
+            </label>
+            <label class="switch-row">
+              <span>后台标签页标题闪烁</span>
+              <input id="optTitleBlink" type="checkbox" checked />
+            </label>
+            <label class="switch-row">
+              <span>仅在交易时段自动轮询</span>
+              <input id="optTradingOnly" type="checkbox" />
+            </label>
+            <div class="backup-row">
+              <button id="exportBtn" class="btn btn-xs btn-secondary" type="button">导出配置</button>
+              <button id="importBtn" class="btn btn-xs btn-secondary" type="button">导入配置</button>
+              <input id="importFileInput" type="file" accept="application/json" class="hidden" />
+            </div>
+          </div>
+
+          <div class="wechat-section">
+            <div class="wechat-header">
+              <span class="wechat-title">微信推送（锁屏提醒）</span>
+              <span class="badge badge-outline" id="wechatStatusBadge">未启用</span>
+            </div>
+            <label class="switch-row">
+              <span>触发提醒时自动推送到微信</span>
+              <input id="optWechatEnabled" type="checkbox" />
+            </label>
+            <div class="wechat-fields" id="wechatFields">
+              <div class="form-group">
+                <label for="wechatProviderSelect">推送通道</label>
+                <select id="wechatProviderSelect" class="input">
+                  <option value="pushplus">PushPlus 推送加（推荐，可同时推给母亲）</option>
+                  <option value="serverchan">Server酱 (SendKey)</option>
+                  <option value="wecom">企业微信群机器人 (Webhook)</option>
+                  <option value="wxpusher">WxPusher（支持多 UID 同时收）</option>
+                </select>
+              </div>
+
+              <div class="wechat-provider-group" data-provider="pushplus">
+                <div class="form-group">
+                  <label for="wxPushplusToken">PushPlus Token</label>
+                  <input id="wxPushplusToken" type="password" class="input" placeholder="在 pushplus.plus 微信登录后获取" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="wxPushplusTopic">群组编码（可选，填了可两人同时收到）</label>
+                  <input id="wxPushplusTopic" type="text" class="input" placeholder="例如 family_stock（母亲扫码入群即可）" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="wechat-provider-group hidden" data-provider="serverchan">
+                <div class="form-group">
+                  <label for="wxServerchanKey">Server酱 SendKey</label>
+                  <input id="wxServerchanKey" type="password" class="input" placeholder="形如 SCTxxxxxxxxx" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="wechat-provider-group hidden" data-provider="wecom">
+                <div class="form-group">
+                  <label for="wxWecomWebhook">企业微信机器人 Webhook URL</label>
+                  <input id="wxWecomWebhook" type="password" class="input" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="wechat-provider-group hidden" data-provider="wxpusher">
+                <div class="form-group">
+                  <label for="wxWxpAppToken">WxPusher AppToken</label>
+                  <input id="wxWxpAppToken" type="password" class="input" placeholder="形如 AT_xxxxxxxx" autocomplete="off" />
+                </div>
+                <div class="form-group">
+                  <label for="wxWxpUids">接收人 UID（多人用英文逗号分隔）</label>
+                  <input id="wxWxpUids" type="text" class="input" placeholder="UID_aaa,UID_bbb" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="wechat-actions">
+                <button id="testWechatBtn" class="btn btn-xs btn-primary" type="button">发送测试推送</button>
+                <button id="exportCloudBtn" class="btn btn-xs btn-secondary" type="button" title="导出规则配置，配合云端脚本实现关机/锁屏也能自动提醒">导出云端规则</button>
+              </div>
+              <p class="wechat-hint" id="wechatHint">
+                网页打开时可通过本地代理实时发微信；如需关机/锁屏也能 24 小时自动监测并推送，请将“云端规则”填入项目 <code>cloud/config.json</code> 使用 GitHub Actions 定时运行。
+              </p>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>行情来源优先使用腾讯财经 / 东方财富 / 新浪财经公开接口，数据仅供参考，不构成投资建议。</span>
+      <span>交易时间：周一至周五 09:30–11:30、13:00–15:00（北京时间）</span>
+    </footer>
+  </div>
+
+  <!-- 新建/编辑提醒规则弹窗 -->
+  <div id="ruleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="ruleModalTitle">设置涨跌提醒</h3>
+        <button id="closeRuleModalBtn" class="btn btn-icon btn-sm" type="button" aria-label="关闭">✕</button>
+      </div>
+      <form id="ruleForm" class="modal-body">
+        <input type="hidden" id="ruleIdInput" />
+
+        <div class="form-group">
+          <label for="ruleStockSelect">监控标的</label>
+          <select id="ruleStockSelect" class="input" required></select>
+          <div id="ruleCurrentPriceHint" class="form-hint">当前价: —</div>
+        </div>
+
+        <div class="form-group">
+          <label for="ruleTypeSelect">触发条件</label>
+          <select id="ruleTypeSelect" class="input">
+            <option value="price_gte">价格涨到 / 高于 (≥ 目标价)</option>
+            <option value="price_lte">价格跌到 / 低于 (≤ 目标价)</option>
+            <option value="pct_gte">日内涨幅达到 (≥ +%)</option>
+            <option value="pct_lte">日内跌幅达到 (≤ -%)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="ruleTargetInput" id="ruleTargetLabel">目标价格 (元)</label>
+          <div class="target-input-row">
+            <input id="ruleTargetInput" type="number" step="any" class="input" placeholder="例如 1550.00" required />
+            <div class="quick-presets" id="quickPresets">
+              <button type="button" class="chip" data-pct="2">+2%</button>
+              <button type="button" class="chip" data-pct="5">+5%</button>
+              <button type="button" class="chip" data-pct="-2">-2%</button>
+              <button type="button" class="chip" data-pct="-5">-5%</button>
+            </div>
+          </div>
+          <div id="ruleDiffPreview" class="form-hint"></div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="ruleRepeatSelect">触发频率</label>
+            <select id="ruleRepeatSelect" class="input">
+              <option value="once">仅提醒一次（触发后停用）</option>
+              <option value="repeat">重复提醒（冷却后再次提醒）</option>
+            </select>
+          </div>
+          <div class="form-group" id="cooldownGroup">
+            <label for="ruleCooldownInput">冷却时间 (分钟)</label>
+            <input id="ruleCooldownInput" type="number" min="1" max="1440" value="5" class="input" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="ruleNoteInput">备注（可选）</label>
+          <input id="ruleNoteInput" type="text" maxlength="60" class="input" placeholder="例如：突破压力位止盈 / 回踩关注" />
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelRuleModalBtn" class="btn btn-secondary" type="button">取消</button>
+          <button type="submit" class="btn btn-primary">保存规则</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 移动端底部快捷导航 -->
+  <nav class="mobile-tabbar" aria-label="移动端导航">
+    <button type="button" class="tab-btn active" data-tab="watch">
+      <span class="tab-ico">📈</span>
+      <span>自选</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="rules">
+      <span class="tab-ico">⏰</span>
+      <span>规则</span>
+      <span class="tab-badge hidden" id="tabRuleBadge">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="logs">
+      <span class="tab-ico">🔔</span>
+      <span>记录</span>
+      <span class="tab-badge hidden" id="tabLogBadge">0</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="settings">
+      <span class="tab-ico">⚙️</span>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- 手机/平板访问弹窗 -->
+  <div id="mobileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mobileModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="mobileModalTitle">在手机 / 平板上打开</h3>
+        <button id="closeMobileModalBtn" class="btn btn-icon btn-sm" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="info-block">
+          <div class="info-title">方式一：同一 Wi-Fi 局域网直接打开</div>
+          <p class="info-desc">确保手机和本机连接同一个 Wi-Fi，在手机浏览器输入以下地址：</p>
+          <div id="lanUrlsList" class="lan-url-list">
+            <div class="lan-url-item">正在检测局域网地址...</div>
+          </div>
+          <p class="info-hint">提示：若手机打不开，请在 Windows 防火墙弹窗中允许 TCP 8080 端口（专用网络）。</p>
+        </div>
+
+        <div class="info-block">
+          <div class="info-title">方式二：添加到手机主屏幕（类似 App）</div>
+          <ul class="info-list">
+            <li><strong>iPhone / iPad (Safari)</strong>：点击底部「分享」→「添加到主屏幕」。</li>
+            <li><strong>Android (Chrome / Edge)</strong>：点击右上角菜单「⋮」→「安装应用 / 添加到主屏幕」。</li>
+          </ul>
+        </div>
+
+        <div class="info-block">
+          <div class="info-title">方式三：任意网络 (4G / 5G) 随时打开</div>
+          <p class="info-desc">本网页 <code>public/</code> 目录是纯静态应用（直连公开 HTTPS 行情接口，无需后台）。将 <code>public/</code> 上传到 Cloudflare Pages、Vercel 或 GitHub Pages 等托管平台后，即可在任意移动设备上随时打开。</p>
+        </div>
+
+        <div class="modal-footer">
+          <button id="okMobileModalBtn" class="btn btn-primary" type="button">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 页面内通知 Toast 容器 -->
+  <div id="toastContainer" class="toast-container" aria-live="assertive"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
